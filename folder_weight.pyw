@@ -263,6 +263,8 @@ def format_size(n, unit="auto", lang=None):
             i += 1  # 1023.96 KB would print as 1,024.0 KB
     else:
         i = UNITS.index(unit)
+        if n and abs(n) / 1024 ** i < 0.05:
+            return format_size(n, "auto", lang)  # "0.0 GB" says nothing: show the real unit
     if i == 0:
         return f"{format_number(n, 0, lang)} B"
     return f"{format_number(n / 1024 ** i, 1, lang)} {UNITS[i]}"
@@ -274,7 +276,7 @@ def format_delta(n, unit="auto", lang=None):
 
 def bar(fraction, width=12):
     filled = max(0, min(width, round(fraction * width)))
-    return "█" * filled + "░" * (width - filled)
+    return "█" * filled + "▁" * (width - filled)  # "░" dithers into rainbow specks under ClearType
 
 
 # ---------- model ----------
