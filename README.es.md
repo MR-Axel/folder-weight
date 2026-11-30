@@ -1,0 +1,37 @@
+# Folder Weight
+
+[English](README.md)
+
+Herramienta de escritorio que muestra qué carpetas y archivos ocupan más lugar en un disco. Elegí un disco o una carpeta, analizala y recorré el resultado como un árbol con tamaños, porcentajes y cantidad de archivos. Seleccioná lo que no necesitás y mandalo a la Papelera o eliminalo del todo.
+
+Todo corre en tu equipo: no se sube nada y los resultados no se guardan.
+
+## Uso rápido
+
+Requiere Python 3.10 o superior con tkinter. Sin dependencias externas.
+
+```
+python folder_weight.pyw
+```
+
+En Windows también podés hacer doble clic en `folder_weight.pyw`. Para un acceso directo, usá como destino `pythonw.exe "C:\ruta\a\folder_weight.pyw"`.
+
+## Qué hace
+
+- Barra de ruta editable (Enter analiza), botón Examinar…, lista con todos los discos y las últimas 10 rutas, y análisis en segundo plano con progreso y Cancelar.
+- Unidad automática por valor (B, KB, MB, GB, TB, base 1024) o fija (KB / MB / GB / TB); arriba se ve el total, la cantidad de archivos y la escala usada.
+- Al eliminar, solo cambian las filas afectadas: se resta el tamaño y los archivos de cada carpeta superior y se recalculan los porcentajes, sin volver a analizar todo.
+- Actualizar por fila con el ícono ↻, clic derecho > Actualizar o F5. Si la ruta ya no existe, la fila queda tachada y en gris con tamaño 0.
+- Inglés y español; el idioma se toma del sistema la primera vez y se cambia en la ventana. La configuración se guarda en `%APPDATA%\folder-weight\settings.json` (Windows) o `~/.config/folder-weight/settings.json`.
+
+## Atajos
+
+Enter analiza, Esc cancela, Ctrl+L va a la ruta, F5 actualiza la selección, Supr manda a la Papelera, Shift+Supr elimina del todo, Ctrl+A selecciona los del mismo nivel, doble clic abre el explorador.
+
+## Seguridad
+
+"Eliminar del todo" no pasa por la Papelera y no se puede deshacer. Revisá siempre la lista del diálogo de confirmación y no borres carpetas del sistema.
+
+## Licencia
+
+MIT. Ver [LICENSE](LICENSE).
