@@ -693,7 +693,7 @@ class App:
         frame.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(frame, columns=self.COLS, displaycolumns=self.COLS, selectmode="extended")
         for col, width, anchor, stretch in (("#0", 330, "w", False), ("size", 100, "e", False),
-                                            ("pct", 165, "w", False), ("files", 80, "e", False),
+                                            ("pct", 215, "w", False), ("files", 80, "e", False),
                                             ("path", 420, "w", True), ("refresh", 34, "center", False)):
             self.tree.column(col, width=width, anchor=anchor, stretch=stretch, minwidth=30)
         self.tree.tag_configure("deleted", foreground="#888888", font=self.strike)

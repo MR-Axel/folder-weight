@@ -6,6 +6,12 @@ Herramienta de escritorio que muestra qué carpetas y archivos ocupan más lugar
 
 Todo corre en tu equipo: no se sube nada y los resultados no se guardan.
 
+![Folder Weight después de analizar una carpeta: tamaños, barras de porcentaje y cantidad de archivos](docs/screenshots/main.png)
+
+Si borrás una carpeta por fuera de la app y apretás su ↻, la fila aparece tachada y su tamaño se resta de todas las carpetas padre:
+
+![Una carpeta borrada, tachada después de actualizar](docs/screenshots/deleted.png)
+
 ## Uso rápido
 
 Requiere Python 3.10 o superior con tkinter. Sin dependencias externas.

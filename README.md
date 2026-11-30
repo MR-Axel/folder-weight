@@ -6,7 +6,11 @@ A small desktop tool that shows which folders and files take the most space on a
 
 Everything runs locally. Nothing is uploaded, and scan results are never saved: they live in memory while the window is open.
 
-<!-- screenshot: add one here -->
+![Folder Weight after scanning a folder: sizes, percent-of-parent bars and file counts](docs/screenshots/main.png)
+
+After deleting a folder outside the app and pressing its ↻ refresh, the row is shown struck through and its size is subtracted from every parent:
+
+![A deleted folder shown struck through after a refresh](docs/screenshots/deleted.png)
 
 ## Features
 
