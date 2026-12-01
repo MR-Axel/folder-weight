@@ -4,7 +4,7 @@
 
 A small desktop tool that shows which folders and files take the most space on a disk. Pick a drive or folder, scan it, and explore the result as a tree with sizes, percentages and file counts. Select what you do not need and send it to the Recycle Bin / Trash, or delete it permanently.
 
-Everything runs locally. Nothing is uploaded, and scan results are never saved: they live in memory while the window is open.
+Everything runs locally and nothing is uploaded. The last results are kept in a local cache file, so when you reopen the window the list is back at once and nothing is rescanned until you ask for it.
 
 ![Folder Weight after scanning a folder: sizes, percent-of-parent bars and file counts](docs/screenshots/main.png)
 
@@ -14,15 +14,20 @@ After deleting a folder outside the app and pressing its ↻ refresh, the row is
 
 ## Features
 
+- All drives at once: the first run scans every local disk, each one as its own row. "All drives" scans them again; the ↻ on a drive row rescans only that drive, and "↻ Refresh all" rescans everything in the list.
+- Live results: folders and files show up and grow while they are being read, with a progress bar and percentage (measured against the drive's used space, or the last known size of a folder).
+- The list is saved when it changes and comes back when you reopen the app. It is only measured again when you press a refresh.
 - Tree view with Name, Size, % of parent (with a bar), Files and Path columns; click a header to sort.
 - Multi-select, copy path, show in file manager.
 - Path toolbar: editable path box (Enter scans), Browse… button, dropdown with all drives and your last 10 paths, background scan with live progress and Cancel.
 - Sizes use a 1024 base. In Auto mode each value picks its own unit (B, KB, MB, GB, TB). The top line shows the total, the file count and the unit scale in use. A selector (Auto / KB / MB / GB / TB) forces one unit everywhere.
 - After deleting, only the affected rows change: the item disappears and its size and file count are subtracted from every parent folder, with percentages recomputed. No full rescan.
-- Per-row refresh: click the ↻ at the end of a row, right-click > Refresh, or press F5. Only that folder or file is rescanned and the difference is propagated to its parents. If it no longer exists, the row is shown struck through and greyed out with size 0. Deleted rows exist only in memory; a new full scan will not list them.
-- English and Spanish, with the language chosen from your OS locale on first run and changeable in the window. Settings (language, unit, recent paths) are stored in a small JSON file:
-  - Windows: `%APPDATA%\folder-weight\settings.json`
-  - macOS / Linux: `~/.config/folder-weight/settings.json`
+- Per-row refresh: click the ↻ at the end of a row, right-click > Refresh, or press F5. Only that folder or file is rescanned and the difference is propagated to its parents. If it no longer exists, the row is shown struck through and greyed out with size 0. A new full scan will not list it.
+- English and Spanish, with the language chosen from your OS locale on first run and changeable in the window. Settings (language, unit, recent paths) and the saved results (`results.bin`) live in:
+  - Windows: `%APPDATA%\folder-weight\`
+  - macOS / Linux: `~/.config/folder-weight/`
+
+  "Clear list" empties the saved results too.
 
 ## Requirements
 

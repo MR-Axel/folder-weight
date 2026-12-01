@@ -147,6 +147,37 @@ class Tree(unittest.TestCase):
         self.assertEqual(fw.refresh_node(self.tree), (5, 1))
         self.assertEqual(self.tree.size, 1165)
 
+    def test_cache_roundtrip(self):
+        b = find(find(self.tree, "a"), "b")
+        shutil.rmtree(b.path)
+        fw.refresh_node(b)  # a struck-through row must survive a reopen
+        cache = os.path.join(self.tmp, "cfg", "results.bin")
+        lone = os.path.join(self.tmp, "lone.bin")
+        write(lone, 7)
+        loose = fw.File("lone.bin", lone, 7)
+        self.assertTrue(fw.save_cache([self.tree, loose], cache))
+        saved_at, roots = fw.load_cache(cache)
+        self.assertIsNotNone(saved_at)
+        t, f = roots
+        self.assertEqual((t.path, t.size, t.files), (self.tree.path, 1010, 2))
+        a = find(t, "a")
+        self.assertIs(a.parent, t)
+        self.assertEqual(a.path, os.path.join(self.root, "a"))
+        self.assertEqual(find(a, "big.bin").path, os.path.join(self.root, "a", "big.bin"))
+        self.assertTrue(find(a, "b").deleted)
+        self.assertEqual((f.path, f.size, f.parent), (lone, 7, None))
+        # refreshing a loaded node still propagates to its parents
+        write(os.path.join(self.root, "a", "more.bin"), 90)
+        self.assertEqual(fw.refresh_node(a), (90, 1))
+        self.assertEqual(t.size, 1100)
+
+    def test_cache_missing_or_corrupt(self):
+        path = os.path.join(self.tmp, "nope.bin")
+        self.assertEqual(fw.load_cache(path), (None, []))
+        with open(path, "wb") as fh:
+            fh.write(b"garbage")
+        self.assertEqual(fw.load_cache(path), (None, []))
+
 
 class Misc(unittest.TestCase):
     def test_is_inside(self):

@@ -1,8 +1,9 @@
 """Folder Weight: see which folders and files take the most space on a disk.
 
-Everything runs locally. Nothing is uploaded and no scan result is saved: results
-live in memory while the window is open. Only a tiny settings file (language,
-unit, recent paths) is stored in your user config folder.
+Everything runs locally. Nothing is uploaded. The last results are kept in a cache
+file in your user config folder so the list comes back when you reopen the window;
+nothing is rescanned until you press a refresh. A tiny settings file (language,
+unit, recent paths) lives in the same folder.
 Uses only the Python standard library (send2trash is used if installed on
 macOS/Linux, but it is optional).
 """
@@ -10,6 +11,7 @@ macOS/Linux, but it is optional).
 import ctypes
 import json
 import locale
+import marshal
 import os
 import shutil
 import stat
@@ -18,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
@@ -88,6 +91,12 @@ STRINGS = {
         "refresh_done": "Refreshed {n} item(s) · change: {delta}",
         "refresh_gone": " · {g} no longer exist",
         "refresh_cancelled": "Refresh cancelled; nothing changed.",
+        "all_drives": "All drives",
+        "refresh_all": "↻ Refresh all",
+        "loading": "Loading the saved list…",
+        "loaded": "Saved list from {when}. Nothing is rescanned until you refresh: ↻ on a row "
+                  "(a drive, folder or file) or “Refresh all”.",
+        "first_run": "First run: scanning every drive. Next time the list opens instantly.",
     },
     "es": {
         "title": APP_NAME,
@@ -146,6 +155,12 @@ STRINGS = {
         "refresh_done": "Actualizados {n} elemento(s) · cambio: {delta}",
         "refresh_gone": " · {g} ya no existen",
         "refresh_cancelled": "Actualización cancelada; no cambió nada.",
+        "all_drives": "Todos los discos",
+        "refresh_all": "↻ Actualizar todo",
+        "loading": "Cargando la lista guardada…",
+        "loaded": "Lista guardada del {when}. No se vuelve a analizar hasta que actualices: ↻ en una fila "
+                  "(un disco, una carpeta o un archivo) o «Actualizar todo».",
+        "first_run": "Primera vez: analizando todos los discos. La próxima vez la lista abre al instante.",
     },
 }
 LANGUAGES = {"en": "English", "es": "Español"}
@@ -372,44 +387,54 @@ class Scanner:
                 self.dev = os.stat(self.path).st_dev  # stay on one filesystem (like du -x)
             except OSError:
                 pass
-        self.result = self._walk(self.path, self.name, None)
+        # The root exists from the start and grows while the walk goes on: folders are linked
+        # to their parent before they are read and every file adds its size up the chain,
+        # so the window can show the tree filling in live.
+        self.result = Folder(self.name, self.path, None)
+        self._walk(self.result)
         return self.result
 
-    def _walk(self, path, name, parent):
-        node = Folder(name, path, parent)
+    def _walk(self, node):
         if self.cancelled:
-            return node
-        self.current = path
+            return
+        self.current = node.path
         try:
-            with os.scandir(path) as it:
+            with os.scandir(node.path) as it:
                 entries = list(it)
         except OSError:
             node.error = True
-            return node
-        for e in entries:
+            return
+        subdirs = []
+        for e in entries:  # files first, so each folder shows its own files right away
             if self.cancelled:
-                break
+                return
             try:
                 if e.is_dir(follow_symlinks=False):
                     if _is_link(e):
                         continue  # avoid double counting and loops
                     if self.dev is not None and e.stat(follow_symlinks=False).st_dev != self.dev:
                         continue
-                    child = self._walk(e.path, e.name, node)
-                    node.folders.append(child)
-                    node.size += child.size
-                    node.files += child.files
+                    subdirs.append(e)
                 else:
                     size = disk_size(e.path, e.stat(follow_symlinks=False))
                     node.file_list.append(File(e.name, e.path, size, node))
-                    node.size += size
-                    node.files += 1
+                    a = node
+                    while a is not None:
+                        a.size += size
+                        a.files += 1
+                        a = a.parent
                     self.count += 1
             except OSError:
                 continue
-        node.folders.sort(key=lambda c: c.size, reverse=True)
-        node.file_list.sort(key=lambda f: f.size, reverse=True)
-        return node
+        # sorted() + swap, not sort(): during an in-place sort the UI thread would see an empty list
+        node.file_list = sorted(node.file_list, key=lambda f: f.size, reverse=True)
+        for e in subdirs:
+            if self.cancelled:
+                break
+            child = Folder(e.name, e.path, node)
+            node.folders.append(child)
+            self._walk(child)
+        node.folders = sorted(node.folders, key=lambda c: c.size, reverse=True)
 
 
 def apply_delta(start, dsize, dfiles):
@@ -488,6 +513,81 @@ def refresh_node(node):
     return apply_fresh(node, build_fresh(node))
 
 
+# ---------- saved results ----------
+# The tree is stored as nested tuples (paths are rebuilt from names) with marshal + zlib:
+# plain data only, nothing in the file can run code when it is read back.
+
+CACHE_MAGIC = b"FWC1" + bytes([marshal.version])
+
+
+def cache_path():
+    return os.path.join(config_dir(), "results.bin")
+
+
+def _encode(f):
+    return (f.name, f.size, f.files, int(f.error) | int(f.deleted) << 1,
+            [_encode(c) for c in f.folders],
+            [(x.name, x.size, x.deleted) for x in f.file_list])
+
+
+def _decode(t, path, parent):
+    name, size, files, flags, subs, fl = t
+    node = Folder(name, path, parent)
+    node.size, node.files = size, files
+    node.error, node.deleted = bool(flags & 1), bool(flags & 2)
+    base = path if path.endswith(os.sep) else path + os.sep
+    node.folders = [_decode(s, base + s[0], node) for s in subs]
+    out = []
+    for fname, fsize, fdel in fl:
+        x = File(fname, base + fname, fsize, node)
+        x.deleted = fdel
+        out.append(x)
+    node.file_list = out
+    return node
+
+
+def save_cache(roots, path=None):
+    path = path or cache_path()
+    items = []
+    for r in roots:
+        if isinstance(r, Folder):
+            items.append(("D", r.path, _encode(r)))
+        else:
+            items.append(("F", r.path, r.size, r.deleted))
+    try:
+        blob = CACHE_MAGIC + zlib.compress(marshal.dumps((time.time(), items)), 1)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as fh:
+            fh.write(blob)
+        os.replace(tmp, path)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def load_cache(path=None):
+    """(saved_at, roots) from the cache file, or (None, []) if there is none or it is unusable."""
+    try:
+        with open(path or cache_path(), "rb") as fh:
+            blob = fh.read()
+        if not blob.startswith(CACHE_MAGIC):
+            return None, []
+        saved_at, items = marshal.loads(zlib.decompress(blob[len(CACHE_MAGIC):]))
+        roots = []
+        for it in items:
+            if it[0] == "D":
+                node = _decode(it[2], it[1], None)
+                node.name = it[1]
+            else:
+                node = File(os.path.basename(it[1]) or it[1], it[1], it[2], None)
+                node.deleted = it[3]
+            roots.append(node)
+        return saved_at, roots
+    except Exception:
+        return None, []
+
+
 # ---------- drives, trash, file manager ----------
 
 def list_drives():
@@ -518,6 +618,17 @@ def list_drives():
         except OSError:
             pass
     return drives
+
+
+def fixed_drives():
+    """Local hard disks only (no CD, USB stick or network drive) for the all-drives scan."""
+    drives = list_drives()
+    if os.name != "nt":
+        return drives
+    try:
+        return [d for d in drives if ctypes.windll.kernel32.GetDriveTypeW(d) == 3] or drives  # DRIVE_FIXED
+    except Exception:
+        return drives
 
 
 if os.name == "nt":
@@ -601,16 +712,20 @@ def open_in_file_manager(node):
 # ---------- background jobs ----------
 
 class Job:
-    """A scan of a new path, or a refresh of existing nodes. Runs in a thread."""
+    """A scan of new paths, a refresh of existing nodes, or loading the saved list.
+    Runs in a thread."""
 
-    def __init__(self, kind, path=None, nodes=None, note=""):
-        self.kind, self.path, self.nodes, self.note = kind, path, nodes or [], note
+    def __init__(self, kind, paths=None, nodes=None, note=""):
+        self.kind, self.paths, self.nodes, self.note = kind, paths or [], nodes or [], note
         self.cancelled = False
         self.done = False
         self.scanner = None
         self.base = 0
-        self.result = None   # scan: Folder
+        self.scanned = []    # scan: [Folder]
         self.results = []    # refresh: [(node, fresh)]
+        self.saved_at = None  # load
+        self.expected = None  # bytes the job should end up reading (for the % bar); None = unknown
+        self.base_bytes = 0
         self.started = time.time()
 
     def cancel(self):
@@ -622,18 +737,29 @@ class Job:
         sc = self.scanner
         return self.base + (sc.count if sc else 0), (sc.current if sc else "")
 
+    def bytes_read(self):
+        sc = self.scanner
+        return self.base_bytes + (sc.result.size if sc and sc.result is not None else 0)
+
     def _register(self, sc):
         if self.scanner:
             self.base += self.scanner.count
+            if self.scanner.result is not None:
+                self.base_bytes += self.scanner.result.size
         self.scanner = sc
         sc.cancelled = self.cancelled
 
     def run(self):
         try:
-            if self.kind == "scan":
-                sc = Scanner(self.path)
-                self._register(sc)
-                self.result = sc.run()
+            if self.kind == "load":
+                self.saved_at, self.scanned = load_cache()
+            elif self.kind == "scan":
+                for p in self.paths:
+                    if self.cancelled:
+                        break
+                    sc = Scanner(p)
+                    self._register(sc)
+                    self.scanned.append(sc.run())
             else:
                 for n in self.nodes:
                     if self.cancelled:
@@ -649,7 +775,7 @@ class Job:
 # ---------- window ----------
 
 class App:
-    COLS = ("size", "pct", "files", "path", "refresh")
+    COLS = ("size", "pct", "files", "refresh", "path")  # ↻ before the stretchy path, so it is never cut off
 
     def __init__(self, root):
         self.root = root
@@ -687,6 +813,10 @@ class App:
         self.btn_files.pack(side="left", padx=2)
         self.btn_scan = ttk.Button(top, command=self.scan)
         self.btn_scan.pack(side="left", padx=2)
+        self.btn_all = ttk.Button(top, command=self.scan_all_drives)
+        self.btn_all.pack(side="left", padx=(12, 2))
+        self.btn_refresh_all = ttk.Button(top, command=self.refresh_all)
+        self.btn_refresh_all.pack(side="left", padx=2)
         self.btn_clear = ttk.Button(top, command=self.clear)
         self.btn_clear.pack(side="left", padx=(12, 0))
 
@@ -710,15 +840,20 @@ class App:
         self.lbl_unit = ttk.Label(bar2)
         self.lbl_unit.pack(side="right", padx=(12, 4))
 
+        row3 = ttk.Frame(root, padding=(8, 0))
+        row3.pack(fill="x")
+        self.pct_var = tk.StringVar()
+        self.pct_label = ttk.Label(row3, textvariable=self.pct_var, width=5, anchor="e")
+        self.progress = ttk.Progressbar(row3, length=240, maximum=100)
         self.status = tk.StringVar()
-        ttk.Label(root, textvariable=self.status, padding=(8, 0)).pack(fill="x")
+        ttk.Label(row3, textvariable=self.status).pack(side="left", fill="x", expand=True)
 
         frame = ttk.Frame(root, padding=8)
         frame.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(frame, columns=self.COLS, displaycolumns=self.COLS, selectmode="extended")
         for col, width, anchor, stretch in (("#0", 330, "w", False), ("size", 100, "e", False),
                                             ("pct", 215, "w", False), ("files", 80, "e", False),
-                                            ("path", 420, "w", True), ("refresh", 34, "center", False)):
+                                            ("refresh", 34, "center", False), ("path", 380, "w", True)):
             self.tree.column(col, width=width, anchor=anchor, stretch=stretch, minwidth=30)
         self.tree.tag_configure("deleted", foreground="#888888", font=self.strike)
         sy = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
@@ -756,8 +891,45 @@ class App:
         for _ in range(5):
             self.menu.add_command()
         self.menu.insert_separator(3)  # show, copy, refresh | recycle, delete
+        self.loaded = False  # never write the cache before the saved list has been read
+        self.dirty = False
+        self.saver = None
         self.retext()
         self.fill_path_choices()
+        self.start_job(Job("load"))
+
+    # ----- saved results -----
+    def schedule_save(self):
+        if not self.loaded:
+            return
+        self.dirty = True
+        if self.saver and self.saver.is_alive():
+            return  # the running saver picks up the new state when it loops
+
+        def work():
+            while self.dirty:
+                self.dirty = False
+                save_cache(list(self.roots))
+
+        self.saver = threading.Thread(target=work, daemon=True)
+        self.saver.start()
+
+    def finish_load(self, job):
+        self.loaded = True
+        if job.saved_at is None:
+            self.set_status("first_run")
+            self.root.after_idle(self.scan_all_drives)
+            return
+        for r in job.scanned:
+            self.roots.append(r)
+            self.insert_row("", r)
+        self.sort_roots()
+        if len(self.roots) == 1 and isinstance(self.roots[0], Folder):
+            self.tree.item(self.roots[0].iid, open=True)
+            self.fill(self.roots[0])
+        self.update_summary()
+        fmt = "%d/%m/%Y %H:%M" if _lang == "es" else "%Y-%m-%d %H:%M"
+        self.set_status("loaded", when=time.strftime(fmt, time.localtime(job.saved_at)))
 
     # ----- text / language / units -----
     def set_status(self, key, **kw):
@@ -775,6 +947,8 @@ class App:
         self.btn_files.configure(text=tr("files_btn"))
         self.btn_scan.configure(text=tr("cancel") if self.job else tr("scan"))
         self.btn_clear.configure(text=tr("clear"))
+        self.btn_all.configure(text=tr("all_drives"))
+        self.btn_refresh_all.configure(text=tr("refresh_all"))
         self.lbl_unit.configure(text=tr("unit"))
         self.lbl_lang.configure(text=tr("language"))
         self.btn_perm.configure(text=tr("btn_delete"))
@@ -839,6 +1013,13 @@ class App:
     def on_close(self):
         self.settings.set("last_path", self.path_var.get())
         self.settings.save()
+        if self.job:
+            self.job.cancel()
+        self.root.withdraw()  # looks closed at once while the last save finishes
+        if self.saver and self.saver.is_alive():
+            self.saver.join()
+        if self.dirty and self.loaded:
+            save_cache(list(self.roots))
         self.root.destroy()
 
     # ----- choosing what to scan -----
@@ -884,6 +1065,7 @@ class App:
         self.sort_roots()
         self.update_summary()
         self.set_status("file_info", name=node.name, size=self.fmt(size))
+        self.schedule_save()
 
     def scan(self, path=None):
         if self.job:  # the button doubles as Cancel
@@ -906,51 +1088,159 @@ class App:
             self.reveal(path)
             self.set_status("already", path=container.path)
             return
-        self.start_job(Job("scan", path=path))
+        self.start_job(Job("scan", paths=[path]))
+
+    def scan_all_drives(self):
+        """Scan every local disk; each one becomes its own row, refreshable on its own."""
+        if self.job:
+            self.set_status("busy")
+            return
+        self.start_job(Job("scan", paths=fixed_drives()))
+
+    def refresh_all(self):
+        self.refresh_nodes(list(self.roots))
+
+    def estimate(self, path, node=None):
+        """Bytes a scan of `path` should find: the used space for a whole drive, the last
+        measured size otherwise. None if there is nothing to go by."""
+        try:
+            if os.path.ismount(path):
+                return shutil.disk_usage(path).used
+        except OSError:
+            pass
+        if node is not None:
+            return node.size or None
+        same = next((r for r in self.roots if isinstance(r, Folder) and norm(r.path) == norm(path)), None)
+        return same.size if same is not None and same.size else None
 
     def start_job(self, job):
         self.job = job
         self.btn_scan.configure(text=tr("cancel"))
+        if job.kind != "load":
+            if job.kind == "scan":
+                guesses = [self.estimate(p) for p in job.paths]
+            else:
+                guesses = [self.estimate(n.path, n) for n in job.nodes]
+            job.expected = sum(guesses) if guesses and None not in guesses else None
+            self.pct_label.pack(side="right")
+            self.progress.pack(side="right", padx=(8, 4))
+            if job.expected:
+                self.progress.configure(mode="determinate", value=0)
+            else:
+                self.progress.configure(mode="indeterminate")
+                self.progress.start(15)
+            self.pct_var.set("")
         threading.Thread(target=job.run, daemon=True).start()
         self.poll()
+
+    def update_progress(self, job):
+        if job.expected:
+            pct = min(99.0, job.bytes_read() * 100 / job.expected)  # 100 only when it really ends
+            self.progress.configure(value=pct)
+            self.pct_var.set(f"{pct:.0f}%")
+
+    def hide_progress(self):
+        self.progress.stop()
+        self.progress.pack_forget()
+        self.pct_label.pack_forget()
 
     def poll(self):
         job = self.job
         if job is None:
             return
         if not job.done:
-            n, cur = job.progress()
-            self.set_status("scanning" if job.kind == "scan" else "refreshing", n=format_number(n), path=cur)
-            self.root.after(200, self.poll)
+            if job.kind == "load":
+                self.set_status("loading")
+            else:
+                if job.kind == "scan":
+                    self.show_live(job)  # folders and files appear while they are read
+                n, cur = job.progress()
+                self.set_status("scanning" if job.kind == "scan" else "refreshing", n=format_number(n), path=cur)
+                self.update_progress(job)
+            self.root.after(250, self.poll)
             return
         self.job = None
+        self.hide_progress()
         self.btn_scan.configure(text=tr("scan"))
-        if job.kind == "scan":
+        if job.kind == "load":
+            self.finish_load(job)
+        elif job.kind == "scan":
             self.finish_scan(job)
         else:
             self.finish_refresh(job)
 
-    def finish_scan(self, job):
-        new = job.result
-        for r in list(self.roots):  # a new scan replaces the same folder or anything inside it
-            if norm(r.path) == norm(new.path) or is_inside(r.path, new.path):
-                self.drop_root(r)
-        self.roots.append(new)
-        iid = self.insert_row("", new)
-        self.tree.item(iid, open=True)
-        self.fill(new)
+    def show_live(self, job, final=False):
+        """Show the roots of a running scan and bring their visible rows up to date."""
+        live = list(job.scanned)
+        sc = job.scanner
+        if sc is not None and sc.result is not None and not any(r is sc.result for r in live):
+            live.append(sc.result)
+        for new in live:
+            if not any(r is new for r in self.roots):
+                for r in list(self.roots):  # a new scan replaces the same folder or anything inside it
+                    if norm(r.path) == norm(new.path) or is_inside(r.path, new.path):
+                        self.drop_root(r)
+                self.roots.append(new)
+                iid = self.insert_row("", new)
+                if len(job.paths) == 1:
+                    self.tree.item(iid, open=True)
+                    self.fill(new)
+            self.live_sync(new, final)
         self.sort_roots()
-        self.tree.see(iid)
         self.update_summary()
-        text = tr("scan_done", path=new.path, size=self.fmt(new.size), n=format_number(new.files),
-                  files=tr("file_one" if new.files == 1 else "file_many"), s=time.time() - job.started)
+
+    def live_sync(self, node, final=False):
+        """Update a row and, if it is expanded, add children that appeared since the last pass.
+        With final=True also drop rows that fell out of the list and add the '… more' row."""
+        self.set_row(node)
+        if not isinstance(node, Folder) or not node.iid:
+            return
+        kids = self.tree.get_children(node.iid)
+        has_kids = bool(node.folders or node.file_list)
+        if not kids:
+            if has_kids:
+                self.tree.insert(node.iid, "end", text="…", tags=("marker",))
+            return
+        if self.unfilled(node):
+            return
+        shown = list(node.folders) + list(node.file_list[:MAX_FILES])
+        if final:
+            keep = {id(c) for c in shown}
+            for k in kids:
+                n = self.items.get(k)
+                if (n is None and "more" in self.tree.item(k, "tags")) or (n is not None and id(n) not in keep):
+                    self.forget(k)
+                    self.tree.delete(k)
+        for c in shown:
+            if c.iid is None or not self.tree.exists(c.iid):
+                self.insert_row(node.iid, c)
+            else:
+                self.live_sync(c, final)
+        self.reorder(node)
+        rest = len(node.file_list) - MAX_FILES
+        if final and rest > 0:
+            self.tree.insert(node.iid, "end", text=tr("more_files", n=format_number(rest)), tags=("more",))
+
+    def finish_scan(self, job):
+        if not job.scanned:
+            self.set_status("refresh_cancelled")
+            return
+        self.show_live(job, final=True)
+        self.tree.see(job.scanned[0].iid)
+        size = sum(n.size for n in job.scanned)
+        files = sum(n.files for n in job.scanned)
+        where = ", ".join(n.path for n in job.scanned)
+        text = tr("scan_done", path=where, size=self.fmt(size), n=format_number(files),
+                  files=tr("file_one" if files == 1 else "file_many"), s=time.time() - job.started)
         self.set_status_text(text + (tr("scan_cancelled") if job.cancelled else ""))
+        self.schedule_save()
 
     def drop_root(self, r):
         self.roots.remove(r)
-        if r.iid and self.tree.exists(r.iid):
-            self.forget(r.iid)
-            self.tree.delete(r.iid)
+        iid = r.iid  # forget() clears r.iid
+        if iid and self.tree.exists(iid):
+            self.forget(iid)
+            self.tree.delete(iid)
 
     def clear(self):
         if self.job:
@@ -960,6 +1250,7 @@ class App:
         self.items.clear()
         self.sel.set("")
         self.update_summary()
+        self.schedule_save()
 
     # ----- rows -----
     def values(self, node):
@@ -969,7 +1260,7 @@ class App:
             frac = node.size / (node.parent.size or 1)
             pct = f"{bar(frac)} {format_number(frac * 100, 1)}%"
         files = format_number(node.files) if isinstance(node, Folder) else ""
-        return (self.fmt(node.size), pct, files, node.path, "↻")
+        return (self.fmt(node.size), pct, files, "↻", node.path)
 
     def label(self, node):
         if isinstance(node, Folder):
@@ -1020,7 +1311,7 @@ class App:
             self.insert_row(iid, n)
         rest = len(folder.file_list) - MAX_FILES
         if rest > 0:
-            self.tree.insert(iid, "end", text=tr("more_files", n=format_number(rest)))
+            self.tree.insert(iid, "end", text=tr("more_files", n=format_number(rest)), tags=("more",))
 
     def on_open(self, _e):
         node = self.items.get(self.tree.focus())
@@ -1145,6 +1436,10 @@ class App:
         if self.job:
             self.set_status("busy")
             return
+        if all(isinstance(n, Folder) and n.parent is None for n in nodes):
+            # whole drives / top folders: rescan them live, so the rows fill in as they are read
+            self.start_job(Job("scan", paths=[n.path for n in nodes]))
+            return
         self.start_job(Job("refresh", nodes=nodes, note=note))
 
     def top_of(self, node):
@@ -1172,6 +1467,7 @@ class App:
         if gone:
             msg += tr("refresh_gone", g=gone)
         self.set_status_text(msg + ".")
+        self.schedule_save()
 
     def rebuild_rows(self, node):
         """Re-create the child rows of a node after its contents changed."""
@@ -1252,6 +1548,7 @@ class App:
             msg += tr("failed", n=len(left))
         self.set_status_text(msg + ".")
         self.on_select()
+        self.schedule_save()
         if left:  # partly deleted: measure again just those
             self.refresh_nodes(left, note=msg + ". ")
 
