@@ -324,6 +324,28 @@ def is_inside(child, parent):
     return norm(child).startswith(p)
 
 
+def disk_size(path, st):
+    """Bytes the file really takes. Sparse or NTFS-compressed files (e.g. emulator
+    disk images: 512 GB logical, 600 MB on disk) report a huge st_size; ask Windows
+    for the allocated size instead. Elsewhere use st_blocks when available."""
+    attrs = getattr(st, "st_file_attributes", 0)
+    if os.name == "nt" and attrs & 0xA00:  # SPARSE_FILE | COMPRESSED
+        try:
+            import ctypes
+            hi = ctypes.c_ulong(0)
+            f = ctypes.windll.kernel32.GetCompressedFileSizeW
+            f.restype = ctypes.c_ulong
+            lo = f(ctypes.c_wchar_p(path), ctypes.byref(hi))
+            if lo != 0xFFFFFFFF or ctypes.GetLastError() == 0:
+                return (hi.value << 32) + lo
+        except Exception:
+            pass
+    blocks = getattr(st, "st_blocks", None)
+    if blocks is not None and os.name != "nt":
+        return min(st.st_size, blocks * 512)
+    return st.st_size
+
+
 def _is_link(entry):
     if entry.is_symlink():
         return True
@@ -378,7 +400,7 @@ class Scanner:
                     node.size += child.size
                     node.files += child.files
                 else:
-                    size = e.stat(follow_symlinks=False).st_size
+                    size = disk_size(e.path, e.stat(follow_symlinks=False))
                     node.file_list.append(File(e.name, e.path, size, node))
                     node.size += size
                     node.files += 1
@@ -443,7 +465,7 @@ def build_fresh(node, register=None):
         return sc.run()
     if is_dir:
         return None
-    return File(node.name, node.path, st.st_size, None)
+    return File(node.name, node.path, disk_size(node.path, st), None)
 
 
 def apply_fresh(node, fresh):
@@ -852,7 +874,7 @@ class App:
             if norm(r.path) == norm(path):
                 self.drop_root(r)
         try:
-            size = os.path.getsize(path)
+            size = disk_size(path, os.stat(path))
         except OSError:
             self.set_status("cant_size", path=path)
             return
