@@ -1,106 +1,108 @@
 # Folder Weight
 
-Muestra qué carpetas y archivos ocupan más lugar en un disco, carpeta por carpeta, y te deja borrar desde esa misma lista. Analizás un disco o una carpeta, recorrés el resultado como un árbol con tamaños, porcentajes y cantidad de archivos, seleccionás lo que no necesitás y lo mandás a la Papelera o lo eliminás del todo.
+[Español](README.es.md)
 
-Corre en tu equipo y no sube nada. El último resultado queda en un archivo local: al reabrir la app la lista aparece sola y no se vuelve a analizar hasta que lo pidas.
+Shows which folders and files take the most space on a disk, folder by folder, and lets you delete from that same list. You scan a drive or folder, browse the result as a tree with sizes, percentages and file counts, select what you do not need and send it to the Recycle Bin or delete it permanently.
 
-![Folder Weight después de analizar una carpeta: tamaños, barras de porcentaje y cantidad de archivos](docs/screenshots/main.png)
+It runs on your machine and uploads nothing. The last result is kept in a local file: when you reopen the app the list is back and nothing is rescanned until you ask.
 
-Si borrás una carpeta por fuera de la app y apretás su ↻, la fila queda tachada y su tamaño se resta de todas las carpetas padre:
+![Folder Weight after scanning a folder: sizes, percent-of-parent bars and file counts](docs/screenshots/main.png)
 
-![Una carpeta borrada, tachada después de actualizar](docs/screenshots/deleted.png)
+If you delete a folder outside the app and press its ↻, the row is shown struck through and its size is subtracted from every parent folder:
 
-## Requisitos
+![A deleted folder shown struck through after a refresh](docs/screenshots/deleted.png)
 
-- Python 3.10 o superior con tkinter (viene en los instaladores oficiales de Windows y macOS).
-- Sin paquetes de terceros. En macOS y Linux, si tenés [`send2trash`](https://pypi.org/project/Send2Trash/) instalado se usa para la papelera; si no, se usa Finder (macOS) o `gio trash` (Linux).
-- En Debian/Ubuntu, tkinter se instala con `sudo apt install python3-tk`.
-- Pensado para Windows. En macOS y Linux debería andar, pero está menos probado.
+## Requirements
 
-## Instalación
+- Python 3.10 or newer with tkinter (included in the official Windows and macOS installers).
+- No third-party packages. On macOS and Linux, if [`send2trash`](https://pypi.org/project/Send2Trash/) is installed it is used for the trash; otherwise Finder (macOS) or `gio trash` (Linux) is used.
+- On Debian/Ubuntu, install tkinter with `sudo apt install python3-tk`.
+- Built for Windows. It should work on macOS and Linux, but it is less tested there.
 
-No hay instalador. Bajá o cloná el repo:
+## Installation
+
+There is no installer. Download or clone the repo:
 
 ```
 git clone https://github.com/MR-Axel/folder-weight.git
 cd folder-weight
 ```
 
-## Uso
+## Usage
 
 ```
 python folder_weight.pyw
 ```
 
-En Windows también podés hacer doble clic en `folder_weight.pyw` (abre sin consola). En macOS y Linux, `python3 folder_weight.pyw`.
+On Windows you can also double-click `folder_weight.pyw` (it opens without a console). On macOS and Linux, `python3 folder_weight.pyw`.
 
-Para un acceso directo en Windows, el destino es `pythonw.exe "C:\ruta\a\folder_weight.pyw"` y "Iniciar en" la carpeta del script.
+For a desktop shortcut on Windows, the target is `pythonw.exe "C:\path\to\folder_weight.pyw"` and "Start in" is the script's folder.
 
-Qué podés hacer en la ventana:
+What you can do in the window:
 
-- La primera vez analiza todos los discos locales, uno por fila. "Todos los discos" los analiza de nuevo; el ↻ de un disco actualiza solo ese, y "↻ Actualizar todo" actualiza toda la lista.
-- Barra de ruta editable (Enter analiza), botón Examinar y lista con los discos y las últimas 10 rutas. El análisis corre en segundo plano, con progreso y Cancelar.
-- Los resultados aparecen y crecen mientras se leen. El porcentaje de avance se calcula contra el espacio usado del disco, o contra el último tamaño conocido de la carpeta.
-- Columnas Nombre, Tamaño, % del padre, Archivos y Ruta; clic en el encabezado para ordenar.
-- Unidades en base 1024. En automático cada valor elige la suya (B, KB, MB, GB, TB); también podés fijar una.
-- Actualizar una fila sola: ícono ↻, clic derecho > Actualizar o F5. Si la ruta ya no existe, la fila queda tachada, en gris y con tamaño 0.
-- Selección múltiple, copiar ruta, abrir en el explorador de archivos.
-- Español e inglés. El idioma se toma del sistema la primera vez y se cambia en la ventana.
+- The first run scans every local drive, each one as its own row. "All drives" scans them again; the ↻ on a drive row refreshes only that drive, and "↻ Refresh all" refreshes the whole list.
+- Editable path box (Enter scans), Browse button, and a dropdown with your drives and last 10 paths. The scan runs in the background, with progress and Cancel.
+- Results show up and grow while they are being read. Progress is measured against the drive's used space, or the folder's last known size.
+- Columns Name, Size, % of parent, Files and Path; click a header to sort.
+- Units use a 1024 base. In Auto mode each value picks its own (B, KB, MB, GB, TB); you can also force one.
+- Refresh a single row: the ↻ icon, right-click > Refresh, or F5. If the path no longer exists, the row is shown struck through, greyed out, with size 0.
+- Multi-select, copy path, show in the file manager.
+- Spanish and English. The language is taken from your system the first time and can be changed in the window.
 
-Atajos:
+Shortcuts:
 
-| Tecla | Acción |
+| Key | Action |
 |---|---|
-| Enter (en la ruta) | Analizar |
-| Esc | Cancelar el análisis o la actualización |
-| Ctrl+L | Ir a la barra de ruta |
-| F5 | Actualizar las filas seleccionadas |
-| Supr | Mandar la selección a la Papelera |
-| Shift+Supr | Eliminar la selección del todo |
-| Ctrl+A | Seleccionar todo el mismo nivel |
-| Doble clic | Mostrar en el explorador |
-| Clic derecho | Menú contextual |
+| Enter (in the path box) | Scan |
+| Esc | Cancel the running scan or refresh |
+| Ctrl+L | Focus the path box |
+| F5 | Refresh the selected rows |
+| Del | Move the selection to the Recycle Bin |
+| Shift+Del | Delete the selection permanently |
+| Ctrl+A | Select all rows at the same level |
+| Double-click | Show in the file manager |
+| Right-click | Context menu |
 
-Archivos que crea la app: `settings.json` (idioma, unidad, rutas recientes) y `results.bin` (resultados guardados), en `%APPDATA%\folder-weight\` en Windows o `~/.config/folder-weight/` en macOS y Linux. "Limpiar lista" vacía también `results.bin`.
+Files the app creates: `settings.json` (language, unit, recent paths) and `results.bin` (saved results), in `%APPDATA%\folder-weight\` on Windows or `~/.config/folder-weight/` on macOS and Linux. "Clear list" also empties `results.bin`.
 
-## Cómo borra
+## How it deletes
 
-Hay dos botones, y los dos piden confirmación con la lista de lo que se va a borrar (las primeras 12 rutas y el tamaño total).
+There are two buttons, and both ask for confirmation with the list of what will be deleted (the first 12 paths and the total size).
 
-- **Papelera** (Supr): en Windows usa la API del shell con la opción de deshacer, así que se puede restaurar desde la Papelera. Si algo no entra en la Papelera, Windows avisa que se borraría definitivamente. En macOS y Linux usa `send2trash`, Finder o `gio trash`. El espacio no se libera hasta que vaciás la Papelera.
-- **Eliminar del todo** (Shift+Supr): no pasa por la Papelera y no se puede deshacer. El diálogo trae "No" marcado por defecto.
+- **Recycle Bin** (Del): on Windows it uses the shell API with undo enabled, so you can restore from the Recycle Bin. If something does not fit in the bin, Windows warns that it would be deleted for good. On macOS and Linux it uses `send2trash`, Finder or `gio trash`. Space is not freed until you empty the bin.
+- **Delete permanently** (Shift+Del): it skips the Recycle Bin and cannot be undone. The dialog has "No" selected by default.
 
-Después de borrar, la app comprueba qué ruta realmente dejó de existir. Solo esas filas desaparecen y su tamaño se resta de los padres. Lo que no se pudo borrar queda en la lista y se vuelve a medir.
+After deleting, the app checks which paths really stopped existing. Only those rows disappear and their size is subtracted from the parents. Whatever could not be deleted stays in the list and is measured again.
 
-Protecciones que tiene:
+Protections it has:
 
-- Confirmación siempre, con la lista a la vista.
-- No borra mientras hay un análisis o una actualización en curso.
-- No sigue enlaces simbólicos ni junctions al analizar, y un enlace se elimina como enlace, sin tocar lo que apunta.
-- Si en macOS o Linux no hay ningún método de papelera, no mueve nada y avisa.
+- Always asks for confirmation, with the list in view.
+- It will not delete while a scan or refresh is running.
+- It does not follow symlinks or junctions when scanning, and a link is deleted as a link, without touching its target.
+- If macOS or Linux has no trash method available, it moves nothing and says so.
 
-Lo que no tiene, y conviene saber:
+What it does not have, and you should know:
 
-- No hay lista de rutas protegidas. Podés seleccionar y borrar una carpeta del sistema, de otro programa o hasta la raíz de un disco, y la app lo intenta igual. Revisá la ruta antes de confirmar.
-- En "Eliminar del todo", los errores de borrado se ignoran sin avisar; lo que no se pudo borrar se nota porque la fila sigue ahí.
-- En Windows, el borrado a la Papelera se considera hecho aunque lo hayas cancelado en el diálogo del sistema; la app lo detecta recién al comprobar qué sigue existiendo.
+- There is no list of protected paths. You can select and delete a system folder, another program's folder or even the root of a drive, and the app will try. Check the path before confirming.
+- In "Delete permanently", deletion errors are ignored silently; you notice what failed because the row is still there.
+- On Windows, the move to the Recycle Bin is treated as done even if you cancelled in the system dialog; the app only notices when it checks what still exists.
 
-## Limitaciones
+## Limitations
 
-- Los tamaños son los que informa el sistema por archivo, no el uso de disco por clusters, así que pueden diferir de los del explorador. Los archivos dispersos o comprimidos de NTFS se miden por el espacio realmente ocupado.
-- En macOS y Linux el análisis se queda en el sistema de archivos donde empezó.
-- Carpetas sin permiso de lectura no se pueden medir, y pueden dar un total menor al real.
-- El resultado guardado es una foto: si los archivos cambian por fuera, hay que actualizar.
-- Sin instalador ni ejecutable: hay que tener Python.
+- Sizes are the per-file sizes the system reports, not disk usage by clusters, so they can differ from your file manager. Sparse or NTFS-compressed files are measured by the space they actually take.
+- On macOS and Linux the scan stays on the filesystem where it started.
+- Folders without read permission cannot be measured and can make the total lower than the real one.
+- The saved result is a snapshot: if files change outside the app, refresh.
+- No installer or executable: you need Python.
 
-## Pruebas
+## Tests
 
 ```
 python test_folder_weight.py
 ```
 
-Cubren la lógica sin interfaz: formato de tamaños, detección de unidad, propagación de borrados y actualizaciones a las carpetas padre, y rutas que no existen. No prueban el borrado real de archivos ni la ventana.
+They cover the non-GUI logic: size formatting, unit detection, propagation of deletes and refreshes to parent folders, and paths that do not exist. They do not test real file deletion or the window.
 
-## Licencia
+## License
 
-MIT. Ver [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
