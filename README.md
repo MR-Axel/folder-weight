@@ -6,11 +6,18 @@ Shows which folders and files take the most space on a disk, folder by folder, a
 
 It runs on your machine and uploads nothing. The last result is kept in a local file: when you reopen the app the list is back and nothing is rescanned until you ask.
 
-![Folder Weight after scanning a folder: sizes, percent-of-parent bars and file counts](docs/screenshots/main.png)
+![Folder Weight scanning a demo folder and expanding the tree](docs/demo.gif)
 
-If you delete a folder outside the app and press its ↻, the row is shown struck through and its size is subtracted from every parent folder:
+## Screenshots
 
-![A deleted folder shown struck through after a refresh](docs/screenshots/deleted.png)
+![Scan result: sizes, percent-of-parent bars and file counts](docs/screenshots/main.png)
+*Scan result: sizes, percent-of-parent bars and file counts*
+
+![Tree expanded: drill down to the heaviest files](docs/screenshots/tree.png)
+*Tree expanded: drill down to the heaviest files*
+
+![Deleted folder shown struck through after a refresh](docs/screenshots/deleted.png)
+*If you delete a folder outside the app and press its ↻, the row is shown struck through and its size is subtracted from every parent folder.*
 
 ## Requirements
 

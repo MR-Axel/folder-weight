@@ -6,11 +6,18 @@ Muestra qué carpetas y archivos ocupan más lugar en un disco, carpeta por carp
 
 Corre en tu equipo y no sube nada. El último resultado queda en un archivo local: al reabrir la app la lista aparece sola y no se vuelve a analizar hasta que lo pidas.
 
-![Folder Weight después de analizar una carpeta: tamaños, barras de porcentaje y cantidad de archivos](docs/screenshots/main.png)
+![Folder Weight analizando una carpeta de ejemplo y abriendo el árbol](docs/demo.gif)
 
-Si borrás una carpeta por fuera de la app y apretás su ↻, la fila queda tachada y su tamaño se resta de todas las carpetas padre:
+## Capturas
 
-![Una carpeta borrada, tachada después de actualizar](docs/screenshots/deleted.png)
+![Resultado del análisis: tamaños, barras de porcentaje y cantidad de archivos](docs/screenshots/main.png)
+*Resultado del análisis: tamaños, barras de porcentaje y cantidad de archivos*
+
+![Árbol expandido: se baja hasta los archivos más pesados](docs/screenshots/tree.png)
+*Árbol expandido: se baja hasta los archivos más pesados*
+
+![Carpeta borrada, tachada después de actualizar](docs/screenshots/deleted.png)
+*Si borrás una carpeta por fuera de la app y apretás su ↻, la fila queda tachada y su tamaño se resta de todas las carpetas padre.*
 
 ## Requisitos
 
